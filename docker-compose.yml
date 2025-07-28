@@ -1,0 +1,22 @@
+services:
+  notion-mcp-supergateway:
+    image: yourusername/notion-mcp-supergateway:latest  # TODO: Replace with your registry URL
+    container_name: notion-mcp-supergateway
+    restart: unless-stopped
+    ports:
+      - "8001:8001"
+    environment:
+      - NOTION_TOKEN=${NOTION_TOKEN}
+      - AUTH_TOKEN=${MCP_AUTH_TOKEN}
+      - OPENAPI_MCP_HEADERS={"Authorization":"Bearer ${NOTION_TOKEN}","Notion-Version":"2022-06-28"}
+    networks:
+      - mcp-network
+      - n8n-network
+
+networks:
+  mcp-network:
+    name: mcp-network
+    driver: bridge
+  n8n-network:
+    name: n8n-network
+    external: true
