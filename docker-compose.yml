@@ -1,8 +1,16 @@
 services:
+  # Preflight Network setup
+  init:
+    image: busybox:latest
+    command: ["echo", "Network setup complete"]
+    networks:
+      - mcp-network
+    restart: "no"
+
   notion-mcp-supergateway:
-    image: yourusername/notion-mcp-supergateway:latest  # TODO: Replace with your registry URL
+    image: your.registry.url/stack-notion-mcp-supergateway:latest
     container_name: notion-mcp-supergateway
-    restart: unless-stopped
+    restart: always
     ports:
       - "8001:8001"
     environment:
