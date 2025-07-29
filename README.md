@@ -1,10 +1,15 @@
 # Notion MCP Server Docker Stack
 
-This repository provides a Docker-based deployment of the [Notion MCP Server](https://github.com/makenotion/notion-mcp-server) with HTTP/SSE transport support via Supergateway.
+This repository provides a **dual-transport** Docker deployment of the [Notion MCP Server](https://github.com/makenotion/notion-mcp-server) that works with both **Claude Desktop** (STDIO) and **n8n** (HTTP/SSE) seamlessly.
 
 ## Overview
 
-The Notion MCP Server allows AI assistants (like Claude, n8n AI agents) to interact with your Notion workspace. This stack wraps the STDIO-based MCP server with Supergateway to provide HTTP and Server-Sent Events (SSE) endpoints.
+The Notion MCP Server allows AI assistants to interact with your Notion workspace. This enhanced Docker stack automatically switches between transport modes:
+
+- 🖥️ **STDIO Mode**: Direct integration with Claude Desktop
+- 🌐 **HTTP/SSE Mode**: Web-based access for n8n and other HTTP clients  
+- 🔄 **Automatic Mode Detection**: Same container image works for both use cases
+- 🔐 **Dual Authentication**: Separate tokens for transport security and Notion API access
 
 ## Prerequisites
 
@@ -12,191 +17,235 @@ The Notion MCP Server allows AI assistants (like Claude, n8n AI agents) to inter
 - A Notion integration token ([Create one here](https://www.notion.so/my-integrations))
 - (Optional) n8n instance for AI agent integration
 
-## Configuration
+## Quick Start
 
-1. Copy `.env.exemple` to `.env`:
-   ```bash
-   cp .env.exemple .env
-   ```
+### 1. Environment Setup
 
-2. Edit `.env` and add your Notion integration token:
-   ```
-   NOTION_TOKEN=ntn_your_actual_token_here
-   MCP_AUTH_TOKEN=your_secure_auth_token_here
-   ```
+Create a `.env` file with your tokens:
+```bash
+# Notion API authentication (get from https://www.notion.so/my-integrations)
+NOTION_TOKEN=ntn_your_actual_token_here
 
-## Security Tokens
+# Transport authentication (generate with: openssl rand -hex 32)
+MCP_AUTH_TOKEN=0b55ef9cf8e82a26447d7b2b8ce8fe18179c88d2a5a2ac50d45cffb8ee714d14
+```
 
-This stack uses two different tokens for security:
+### 2. Deploy the Container
 
-### 1. Notion Integration Token (`NOTION_TOKEN`)
-- **Purpose**: Authenticates with the Notion API
-- **Format**: Starts with `ntn_` followed by random characters
-- **How to get**: Create an integration at [https://www.notion.so/my-integrations](https://www.notion.so/my-integrations)
-- **Example**: `ntn_ABC123def456...`
+```bash
+docker-compose up -d
+```
 
-### 2. MCP Authentication Token (`MCP_AUTH_TOKEN`)
-- **Purpose**: Secures the HTTP/SSE endpoint from unauthorized access
-- **Format**: Any secure random string (recommended: 32-64 hex characters)
-- **How to generate**:
-  ```bash
-  # Generate a 32-byte (64 hex chars) secure token
-  openssl rand -hex 32
-  # Example output: 0b55ef9cf8e82a26447d7b2b8ce8fe18179c88d2a5a2ac50d45cffb8ee714d14
-  
-  # For extra security, use 64-byte (128 hex chars)
-  openssl rand -hex 64
-  # Example output: 6a54663fd664f66a22d800b8fc2eb3c065f3f96887f95e8805ef687617b7733527146c2f690c03ed07d7046b3c354b9c0d680bd5cbc33e8cb53bcd8d70000db5
-  ```
-- **Usage**: Required as Bearer token in all HTTP requests:
-  ```bash
-  curl -H "Authorization: Bearer YOUR_MCP_AUTH_TOKEN_HERE" \
-       -H "Content-Type: application/json" \
-       http://localhost:8001
-  ```
+**That's it!** Your Notion MCP server is now accessible via HTTP/SSE for n8n integration.
 
-**Important**: Never commit tokens to version control. Always use environment variables or secure secret management.
+## Primary Use Case: n8n Integration
+
+**🎯 Main Purpose:** The primary goal of this project is to enable **n8n access to Notion MCP** via HTTP/SSE endpoints, since the official `@notionhq/notion-mcp-server` only supports STDIO mode.
+
+**⚡ For n8n users:** This is the **only way** to use Notion MCP in n8n workflows - the Supergateway wrapper converts STDIO to HTTP/SSE transport.
+
+## Usage
+
+### For n8n (HTTP/SSE Mode) - Primary Use Case
+
+**Step 1:** Deploy the container:
+```bash
+docker-compose up -d
+```
+
+**Step 2:** Configure n8n MCP credential:
+- **URL**: `http://notion-mcp-supergateway:8001/sse`
+- **Authentication**: Bearer Token
+- **Token**: Your `MCP_AUTH_TOKEN` value (not the Notion token!)
+- **Headers**: Leave empty
+
+**Key Points:**
+- ✅ Uses HTTP/SSE mode automatically (default when `MCP_TRANSPORT` not set)
+- ✅ n8n only needs the `MCP_AUTH_TOKEN` for transport security
+- ✅ Container handles Notion API authentication internally
+- ✅ Clean separation: transport auth vs API auth
+
+### For Claude Desktop (STDIO Mode) - Alternative Use
+
+> **💡 Note:** For Claude Desktop only, you could use the simpler official approach:
+> ```json
+> "notion-mcp-server-local": {
+>   "command": "npx",
+>   "args": ["-y", "@notionhq/notion-mcp-server"],
+>   "env": {
+>     "OPENAPI_MCP_HEADERS": "{\"Authorization\": \"Bearer ntn_***\", \"Notion-Version\": \"2022-06-28\" }"
+>   }
+> }
+> ```
+
+**However, if you want to use the same Docker image for both n8n and Claude Desktop:**
+
+Add this configuration to your Claude Desktop config file (`~/.claude/claude_desktop_config.json`):
+
+```json
+{
+  "mcpServers": {
+    "notion-mcp-supergateway": {
+      "command": "docker",
+      "args": [
+        "run", "--rm", "-i",
+        "-e", "MCP_TRANSPORT=stdio",
+        "-e", "NOTION_TOKEN=ntn_your_actual_token_here",
+        "-e", "SKIP_SSL_ERRORS=1",
+        "your.registry.url/stack-notion-mcp-supergateway:v0.2.1"
+      ]
+    }
+  }
+}
+```
+
+**Trade-offs of using Docker image for Claude Desktop:**
+- ✅ **Benefit**: Unified approach if you use both n8n and Claude Desktop
+- ✅ **Benefit**: Same token management and SSL handling  
+- ❌ **Overhead**: Docker container startup time per Claude session
+- ❌ **Complexity**: More resource usage vs direct `npx` approach
+
+**Choose this approach if:**
+- You're already using this for n8n and want consistency
+- You need the enhanced SSL/certificate handling
+- You prefer containerized/isolated execution
+
+**Choose the official `npx` approach if:**
+- You only use Claude Desktop (not n8n)
+- You want minimal overhead and faster startup
+- You don't need advanced SSL handling
+
+### For n8n (HTTP/SSE Mode)
+
+**Step 1:** Deploy the container (if not already running):
+```bash
+docker-compose up -d
+```
+
+**Step 2:** Configure n8n MCP credential:
+- **URL**: `http://notion-mcp-supergateway:8001/sse`
+- **Authentication**: Bearer Token
+- **Token**: Your `MCP_AUTH_TOKEN` value (not the Notion token!)
+- **Headers**: Leave empty
+
+**Key Points:**
+- ✅ Uses HTTP/SSE mode automatically (default when `MCP_TRANSPORT` not set)
+- ✅ n8n only needs the `MCP_AUTH_TOKEN` for transport security
+- ✅ Container handles Notion API authentication internally
+- ✅ Clean separation: transport auth vs API auth
+
+## How It Works
+
+### Token Flow & Authentication
+
+This stack uses **two separate tokens** for different purposes:
+
+| Token | Purpose | Used By | Format |  
+|-------|---------|---------|--------|
+| `NOTION_TOKEN` | Notion API authentication | Container → Notion API | `ntn_ABC123...` |
+| `MCP_AUTH_TOKEN` | Transport security | n8n → Container | Any secure string |
+
+### Automatic Mode Detection
+
+The same Docker image automatically detects the transport mode:
+
+```bash
+# Claude Desktop: Detects STDIO mode
+if [ "$MCP_TRANSPORT" = "stdio" ]; then
+  exec notion-mcp-server;                    # Direct STDIO
+else
+  exec supergateway --stdio 'notion-mcp-server' --port 8001 --auth ${AUTH_TOKEN};  # HTTP/SSE via Supergateway
+fi
+```
+
+### Internal Authentication Handling
+
+The container automatically constructs the proper Notion API headers:
+
+```bash
+# Your .env: NOTION_TOKEN=ntn_ABC123...
+# Container automatically creates: OPENAPI_MCP_HEADERS={"Authorization": "Bearer ntn_ABC123...", "Notion-Version": "2022-06-28"}
+```
+
+**This means you never need to manually format Bearer tokens or JSON headers!**
+
+## Configuration Simplification
+
+### What Changed from Previous Versions
+
+**❌ Old approach (manual header construction):**
+```yaml
+environment:
+  - NOTION_TOKEN=${NOTION_TOKEN}
+  - AUTH_TOKEN=${MCP_AUTH_TOKEN}  
+  - OPENAPI_MCP_HEADERS={"Authorization":"Bearer ${NOTION_TOKEN}","Notion-Version":"2022-06-28"}  # ← Manual, error-prone
+```
+
+**✅ New approach (automatic header construction):**
+```yaml
+environment:
+  - NOTION_TOKEN=${NOTION_TOKEN}           # ← Only need this now!
+  - AUTH_TOKEN=${MCP_AUTH_TOKEN}
+  # OPENAPI_MCP_HEADERS automatically constructed by container
+```
+
+### Why This Matters
+
+1. **Eliminates JSON formatting errors** - No more malformed JSON in environment variables
+2. **Reduces .env complexity** - Simple token format: `NOTION_TOKEN=ntn_ABC123...`
+3. **Prevents Bearer token mistakes** - Container handles the `Bearer ` prefix automatically
+4. **Version consistency** - Always uses the correct `Notion-Version: 2022-06-28`
+5. **Works with community solutions** - Compatible with existing MCP patterns
+
+The Docker image now handles what previously required manual configuration, making deployment much more reliable.
 
 ## Network Configuration
 
-### Default Setup (MCP Network Only)
+### Docker Networks
 
-By default, the service creates and uses the `mcp-network` for communication between MCP services. This is sufficient for most use cases.
+The service connects to two networks for optimal performance:
+
+- **`mcp-network`**: Internal network for MCP services communication
+- **`n8n-network`**: External network for n8n integration (automatically created)
+
+### Benefits of Docker Network Integration
+
+**For n8n users:**
+- **Direct container communication**: Uses `http://notion-mcp-supergateway:8001/sse` instead of external URLs
+- **Lower latency**: Bypasses proxy tunnels and external routing  
+- **Higher reliability**: No dependency on external network availability
+- **Better security**: Communication stays within Docker network
 
 ### n8n Integration (Optional)
 
-If you're running n8n on the same host as your MCP services, you can enable direct container-to-container communication for significant performance benefits.
+## Advanced Configuration
 
-**Benefits of same-host networking:**
-- **Bypasses proxy tunnels**: Direct communication avoids Cloudflare Tunnel → Internet → Cloudflare → Local roundtrip
-- **Lower latency**: Internal Docker network communication is microseconds vs 50-100ms+ for external routes
-- **Higher throughput**: No bandwidth limitations from tunnels or external networking
-- **Better reliability**: No dependency on external network or tunnel availability
+### SSL Certificate Handling
 
-**To enable n8n network integration:**
+For corporate environments or custom SSL setups:
 
-1. Ensure n8n network exists:
-   ```bash
-   docker network create n8n-network  # Only if not already created by n8n
-   ```
-
-2. Uncomment the n8n network in your docker-compose file:
-   ```yaml
-   services:
-     notion-mcp-supergateway:
-       # ... other config ...
-       networks:
-         - mcp-network
-         - n8n-network  # Uncomment this line
-   
-   networks:
-     mcp-network:
-       name: mcp-network
-       driver: bridge
-     n8n-network:         # Uncomment these lines
-       name: n8n-network  # Uncomment these lines
-       external: true     # Uncomment these lines
-   ```
-
-3. In n8n, use the internal hostname:
-   - URL: `http://notion-mcp-supergateway:8001/sse`
-   - This bypasses all external routing
-
-**When NOT to use n8n network:**
-- n8n runs on a different host
-- You prefer isolation between services
-- You only access MCP via external URLs
-
-## Option #1: Using Pre-built Image (Recommended)
-
-This is the simplest option - just pull and run.
-
-### Setup
-
-1. Update the image URL in `docker-compose.yml` with your registry:
-   ```yaml
-   image: yourusername/notion-mcp-supergateway:latest  # Replace with actual registry URL
-   ```
-
-2. Start the service:
-   ```bash
-   docker-compose up -d
-   ```
-
-3. The service will be available at:
-   - HTTP endpoint: `http://localhost:8001`
-   - SSE endpoint: `http://localhost:8001/sse`
-   - Internal (for n8n): `http://notion-mcp-supergateway:8001/sse`
-
-## Option #2: Using Docker Build
-
-This option builds the image locally, giving you full control over the configuration.
-
-### Setup
-
-1. Build and start the service:
-   ```bash
-   docker-compose -f docker-compose-build.yml build
-   docker-compose -f docker-compose-build.yml up -d
-   ```
-
-2. The service will be available at:
-   - HTTP endpoint: `http://localhost:8001`
-   - SSE endpoint: `http://localhost:8001/sse`
-   - Internal (for n8n): `http://notion-mcp-supergateway:8001/sse`
-
-### Architecture
-
-- Combines Supergateway and Notion MCP Server in a single container
-- Supergateway converts STDIO to HTTP/SSE transport
-- Supports authentication via Bearer token
-- Connected to both `mcp-network` and `n8n-network` for optimal routing
-
-### Network Configuration
-
-The service connects to two networks:
-- `mcp-network`: Internal network for MCP services communication
-- `n8n-network`: External network for n8n integration (must exist)
-
-This allows n8n to communicate directly with the service without going through external routing.
-
-### Making Requests
-
-With curl:
 ```bash
-curl -H "Authorization: Bearer your_auth_token_here" \
-     -H "Content-Type: application/json" \
-     -d '{"jsonrpc": "2.0", "method": "list_tools", "id": 1}' \
-     http://localhost:8001
+# Option 1: Skip SSL validation (development only)
+SKIP_SSL_ERRORS=1
+
+# Option 2: Use custom CA certificate
+CORPORATE_CA_CERT="-----BEGIN CERTIFICATE-----
+MIIFxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+-----END CERTIFICATE-----"
 ```
 
-### Integration with n8n
-
-In n8n, add the MCP service using:
-- URL: `http://notion-mcp-supergateway:8001/sse`
-- Authentication: Bearer token (use the value from MCP_AUTH_TOKEN)
-
-### Testing the Setup
+### Testing the HTTP/SSE Setup
 
 To verify your MCP server is working correctly:
 
-**Quick Test (one-liner):**
+**Step 1:** Start SSE connection
 ```bash
-# Extract sessionId and test initialize in one command
-SESSION_ID=$(curl -s -H "Authorization: Bearer ${MCP_AUTH_TOKEN}" "http://localhost:8001/sse" | head -1 | grep -o 'sessionId=[^"]*' | cut -d= -f2) && \
-curl -H "Authorization: Bearer ${MCP_AUTH_TOKEN}" \
-     -H "Content-Type: application/json" \
-     -d '{"jsonrpc": "2.0", "method": "initialize", "params": {"protocolVersion": "2024-11-05", "capabilities": {}}, "id": 1}' \
-     "http://localhost:8001/message?sessionId=${SESSION_ID}"
+curl -H "Authorization: Bearer ${MCP_AUTH_TOKEN}" -N "http://localhost:8001/sse"
+# Note the sessionId from the response
 ```
 
-**Manual Testing (step by step):**
+**Step 2:** Test with the sessionId from step 1
 ```bash
-# Step 1: Start SSE connection (keep this running)
-curl -H "Authorization: Bearer ${MCP_AUTH_TOKEN}" -N "http://localhost:8001/sse"
-# Note the sessionId from the response: sessionId=xxxxx-xxxx-xxxx
-
-# Step 2: In another terminal, test with the sessionId from step 1
 curl -H "Authorization: Bearer ${MCP_AUTH_TOKEN}" \
      -H "Content-Type: application/json" \
      -d '{"jsonrpc": "2.0", "method": "initialize", "params": {"protocolVersion": "2024-11-05", "capabilities": {}}, "id": 1}' \
@@ -205,73 +254,49 @@ curl -H "Authorization: Bearer ${MCP_AUTH_TOKEN}" \
 
 **Expected Response:** `Accepted` indicates the MCP server is working correctly.
 
-## Usage
+## Troubleshooting
 
-### Claude Desktop Integration
+### Common Issues
 
-Add this configuration to your Claude Desktop config file (`~/.claude/claude_desktop_config.json`):
+**"Notion MCP server returned an authentication error"**
+- ❌ Problem: Missing or invalid `NOTION_TOKEN`
+- ✅ Solution: Verify token starts with `ntn_` and has proper Notion integration permissions
 
-**For local testing:**
-```json
-{
-  "mcpServers": {
-    "notion": {
-      "command": "curl",
-      "args": [
-        "-s", 
-        "-H", "Authorization: Bearer YOUR_MCP_AUTH_TOKEN_HERE",
-        "-N",
-        "http://localhost:8001/sse"
-      ]
-    }
-  }
-}
-```
+**n8n connection refused**
+- ❌ Problem: Wrong URL or missing Bearer token
+- ✅ Solution: Use `http://notion-mcp-supergateway:8001/sse` and your `MCP_AUTH_TOKEN`
 
-**For remote access (via Cloudflare Tunnel or public domain):**
-```json
-{
-  "mcpServers": {
-    "notion": {
-      "command": "curl",
-      "args": [
-        "-s",
-        "-H", "Authorization: Bearer YOUR_MCP_AUTH_TOKEN_HERE", 
-        "-N",
-        "https://your-domain.com/sse"
-      ]
-    }
-  }
-}
-```
+**Claude Desktop not connecting**
+- ❌ Problem: Missing `MCP_TRANSPORT=stdio` environment variable
+- ✅ Solution: Add the environment variable to your Claude config
 
-### n8n Integration
+### Debug Logging
 
-Configure the MCP service in n8n:
-
-**Same host (recommended for performance):**
-- **URL**: `http://notion-mcp-supergateway:8001/sse`
-- **Authentication**: Bearer token
-- **Token**: Use your `MCP_AUTH_TOKEN` value
-
-**Remote access:**
-- **URL**: `https://your-domain.com/sse`
-- **Authentication**: Bearer token  
-- **Token**: Use your `MCP_AUTH_TOKEN` value
-
-**Important**: Replace `YOUR_MCP_AUTH_TOKEN_HERE` with your actual token from the `.env` file, and `your-domain.com` with your actual domain.
-
-## Building and Publishing Image
-
-To build and push the image to a registry (for Option #1):
-
+To see detailed container logs:
 ```bash
-# Build the image
-docker build -t yourusername/notion-mcp-supergateway:latest .
-
-# Push to registry (Docker Hub, GitHub Container Registry, etc.)
-docker push yourusername/notion-mcp-supergateway:latest
+docker logs notion-mcp-supergateway -f
 ```
+
+Look for these startup indicators:
+- `✅ Constructed OPENAPI_MCP_HEADERS from NOTION_TOKEN`
+- `🔗 Starting in STDIO mode for Claude Desktop` (Claude)
+- `🌐 Starting in HTTP/SSE mode via Supergateway` (n8n)
+
+## Version History
+
+### v0.2.1 - Enhanced Dual Transport Support
+- ✅ Added automatic `OPENAPI_MCP_HEADERS` construction from `NOTION_TOKEN`
+- ✅ Implemented dual transport mode (STDIO for Claude Desktop, HTTP/SSE for n8n)
+- ✅ Enhanced SSL certificate handling with `SKIP_SSL_ERRORS` support
+- ✅ Simplified Docker Compose configuration
+- ✅ Added comprehensive startup logging and error handling
+
+### v0.1.0 - Initial Release
+- Basic Notion MCP Server with Supergateway wrapper
+
+## Contributing
+
+Based on community solutions and enhanced with production-ready features. Contributions welcome!
 
 ## Main Contributor
 oem <oem@mobiloem.local>
