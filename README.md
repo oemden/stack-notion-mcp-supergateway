@@ -113,7 +113,7 @@ Add this configuration to your Claude Desktop config file (`~/.claude/claude_des
         "-e", "MCP_TRANSPORT=stdio",
         "-e", "NOTION_TOKEN=ntn_your_actual_token_here",
         "-e", "SKIP_SSL_ERRORS=1",
-        "your.registry.url/stack-notion-mcp-supergateway:v0.2.1"
+        "${IMAGE_REGISTRY_URL}/stack-notion-mcp-supergateway:v0.2.1"
       ]
     }
   }
@@ -311,16 +311,16 @@ docker-compose -f docker-compose-build.yml build
 **Step 2: Tag the new version**
 ```bash
 # Tag with specific version (e.g., v0.3.0)
-docker tag stack-notion-mcp-supergateway:latest your.registry.url/stack-notion-mcp-supergateway:v0.3.0
+docker tag stack-notion-mcp-supergateway:latest ${IMAGE_REGISTRY_URL}/stack-notion-mcp-supergateway:v0.3.0
 
 # Also update the 'latest' tag
-docker tag stack-notion-mcp-supergateway:latest your.registry.url/stack-notion-mcp-supergateway:latest
+docker tag stack-notion-mcp-supergateway:latest ${IMAGE_REGISTRY_URL}/stack-notion-mcp-supergateway:latest
 ```
 
 **Step 3: Push to GitLab registry**
 ```bash
-docker push your.registry.url/stack-notion-mcp-supergateway:v0.3.0
-docker push your.registry.url/stack-notion-mcp-supergateway:latest
+docker push ${IMAGE_REGISTRY_URL}/stack-notion-mcp-supergateway:v0.3.0
+docker push ${IMAGE_REGISTRY_URL}/stack-notion-mcp-supergateway:latest
 ```
 
 **Step 4: Update Claude Desktop (if applicable)**
@@ -336,7 +336,7 @@ Edit `~/.claude/claude_desktop_config.json` to use the new version:
         "-e", "MCP_TRANSPORT=stdio",
         "-e", "NOTION_TOKEN=ntn_your_token_here",
         "-e", "SKIP_SSL_ERRORS=1",
-        "your.registry.url/stack-notion-mcp-supergateway:v0.3.0"
+        "${IMAGE_REGISTRY_URL}/stack-notion-mcp-supergateway:v0.3.0"
       ]
     }
   }
