@@ -8,15 +8,16 @@ services:
     restart: "no"
 
   notion-mcp-supergateway:
-    image: your.registry.url/stack-notion-mcp-supergateway:v0.2.1
+    image: ${IMAGE_REGISTRY_URL}/stack-notion-mcp-supergateway:v0.3.0
     container_name: notion-mcp-supergateway
     restart: always
     ports:
       - "8001:8001"
     environment:
       - NOTION_TOKEN=${NOTION_TOKEN}
+      - NOTION_VERSION=${NOTION_VERSION}
       - AUTH_TOKEN=${MCP_AUTH_TOKEN}
-      - OPENAPI_MCP_HEADERS={"Authorization":"Bearer ${NOTION_TOKEN}","Notion-Version":"2022-06-28"}
+      # - OPENAPI_MCP_HEADERS={"Authorization":"Bearer ${NOTION_TOKEN}","Notion-Version":"${NOTION_VERSION}"}  # Uncomment to override automatic header construction
     networks:
       - mcp-network
       - n8n-network

@@ -28,7 +28,7 @@ CMD ["sh", "-c", "\
   \n\
   # Construct OPENAPI_MCP_HEADERS from NOTION_TOKEN if provided \n\
   if [ -n \"$NOTION_TOKEN\" ] && [ -z \"$OPENAPI_MCP_HEADERS\" ]; then \n\
-    export OPENAPI_MCP_HEADERS=\"{\\\"Authorization\\\": \\\"Bearer $NOTION_TOKEN\\\", \\\"Notion-Version\\\": \\\"2022-06-28\\\"}\"; \n\
+    export OPENAPI_MCP_HEADERS=\"{\\\"Authorization\\\": \\\"Bearer $NOTION_TOKEN\\\", \\\"Notion-Version\\\": \\\"2025-09-03\\\"}\"; \n\
     echo \"✅ Constructed OPENAPI_MCP_HEADERS from NOTION_TOKEN\" >&2; \n\
   elif [ -n \"$OPENAPI_MCP_HEADERS\" ]; then \n\
     echo \"✅ Using provided OPENAPI_MCP_HEADERS\" >&2; \n\

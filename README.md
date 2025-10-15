@@ -30,6 +30,27 @@ NOTION_TOKEN=ntn_your_actual_token_here
 MCP_AUTH_TOKEN=0b55ef9cf8e82a26447d7b2b8ce8fe18179c88d2a5a2ac50d45cffb8ee714d14
 ```
 
+### Environment Variables Reference
+
+The `.env` file contains the following configuration variables:
+
+| Variable | Description | Example | Required |
+|----------|-------------|---------|----------|
+| `NOTION_TOKEN` | Notion API integration token. Get from [notion.so/my-integrations](https://www.notion.so/my-integrations) | `ntn_ABC123...` | ✅ Yes |
+| `MCP_AUTH_TOKEN` | Transport security token for HTTP/SSE access. Generate with `openssl rand -hex 32` | `0b55ef9cf8e...` | ✅ Yes (for n8n mode) |
+| `NOTION_VERSION` | Notion API version to use. Only applies when `OPENAPI_MCP_HEADERS` override is uncommented | `2025-09-03` | ⚠️ Optional (for override) |
+| `IMAGE_REGISTRY_URL` | Docker registry path (without image name or tag). Used for custom/private registries | `registry.gitlab.com/my_group` | ⚠️ Optional (for deployment) |
+
+**Important Notes:**
+- `NOTION_VERSION` is only used when you uncomment the `OPENAPI_MCP_HEADERS` override in docker-compose.yml
+  - With automatic construction (default): Uses hardcoded `2025-09-03` from Dockerfile
+  - With override (uncommented): Uses `${NOTION_VERSION}` from .env
+- `IMAGE_REGISTRY_URL` is **just the registry path**, not the full image name
+  - ✅ Correct: `registry.gitlab.com/my_group`
+  - ❌ Wrong: `registry.gitlab.com/my_group/stack-notion-mcp-supergateway:v0.3.0`
+- The full image reference is constructed as: `${IMAGE_REGISTRY_URL}/stack-notion-mcp-supergateway:v0.3.0`
+- If you fork this project, update `IMAGE_REGISTRY_URL` to point to your own registry
+
 ### 2. Deploy the Container
 
 ```bash
@@ -194,10 +215,32 @@ environment:
 1. **Eliminates JSON formatting errors** - No more malformed JSON in environment variables
 2. **Reduces .env complexity** - Simple token format: `NOTION_TOKEN=ntn_ABC123...`
 3. **Prevents Bearer token mistakes** - Container handles the `Bearer ` prefix automatically
-4. **Version consistency** - Always uses the correct `Notion-Version: 2022-06-28`
+4. **Version consistency** - Always uses the correct `Notion-Version: 2025-09-03`
 5. **Works with community solutions** - Compatible with existing MCP patterns
 
 The Docker image now handles what previously required manual configuration, making deployment much more reliable.
+
+### Overriding Automatic Configuration
+
+By default, the container automatically constructs `OPENAPI_MCP_HEADERS` from your `NOTION_TOKEN`. However, you can override this behavior if needed.
+
+**When to override:**
+- Testing different Notion API versions
+- Debugging API-specific issues
+- Using custom header configurations
+
+**How to override:**
+
+Uncomment and modify the line in your `docker-compose.yml`:
+
+```yaml
+environment:
+  - NOTION_TOKEN=${NOTION_TOKEN}
+  - AUTH_TOKEN=${MCP_AUTH_TOKEN}
+  - OPENAPI_MCP_HEADERS={"Authorization":"Bearer ${NOTION_TOKEN}","Notion-Version":"2025-09-03"}  # Uncomment to override automatic construction
+```
+
+**⚠️ Warning:** Manual override disables automatic construction. Ensure JSON is properly formatted or the container will fail to start.
 
 ## Network Configuration
 
@@ -254,6 +297,72 @@ curl -H "Authorization: Bearer ${MCP_AUTH_TOKEN}" \
 
 **Expected Response:** `Accepted` indicates the MCP server is working correctly.
 
+## Building and Deployment
+
+### Building a New Version
+
+When you need to update the Docker image (e.g., updating Notion API version or adding features):
+
+**Step 1: Build the image**
+```bash
+docker-compose -f docker-compose-build.yml build
+```
+
+**Step 2: Tag the new version**
+```bash
+# Tag with specific version (e.g., v0.3.0)
+docker tag stack-notion-mcp-supergateway:latest your.registry.url/stack-notion-mcp-supergateway:v0.3.0
+
+# Also update the 'latest' tag
+docker tag stack-notion-mcp-supergateway:latest your.registry.url/stack-notion-mcp-supergateway:latest
+```
+
+**Step 3: Push to GitLab registry**
+```bash
+docker push your.registry.url/stack-notion-mcp-supergateway:v0.3.0
+docker push your.registry.url/stack-notion-mcp-supergateway:latest
+```
+
+**Step 4: Update Claude Desktop (if applicable)**
+
+Edit `~/.claude/claude_desktop_config.json` to use the new version:
+```json
+{
+  "mcpServers": {
+    "notion-mcp-supergateway-local": {
+      "command": "docker",
+      "args": [
+        "run", "--rm", "-i",
+        "-e", "MCP_TRANSPORT=stdio",
+        "-e", "NOTION_TOKEN=ntn_your_token_here",
+        "-e", "SKIP_SSL_ERRORS=1",
+        "your.registry.url/stack-notion-mcp-supergateway:v0.3.0"
+      ]
+    }
+  }
+}
+```
+
+Then restart Claude Desktop to use the new version.
+
+**Step 5: Update running containers (for n8n/HTTP mode)**
+```bash
+# Stop and remove old container
+docker stop notion-mcp-supergateway
+docker rm notion-mcp-supergateway
+
+# Update docker-compose.yml to use new version
+# Then start with new version
+docker-compose up -d
+```
+
+### Version Numbering
+
+Follow semantic versioning:
+- **Major (v1.0.0 → v2.0.0)**: Breaking changes (e.g., API changes, removed features)
+- **Minor (v0.2.0 → v0.3.0)**: New features, non-breaking changes (e.g., API version updates)
+- **Patch (v0.2.1 → v0.2.2)**: Bug fixes, minor improvements
+
 ## Troubleshooting
 
 ### Common Issues
@@ -283,6 +392,12 @@ Look for these startup indicators:
 - `🌐 Starting in HTTP/SSE mode via Supergateway` (n8n)
 
 ## Version History
+
+### v0.3.0 - Notion API Update (2025)
+- ✅ Updated Notion API version from `2022-06-28` to `2025-09-03`
+- ✅ Added building and deployment documentation
+- ✅ Fixed docker-compose image naming (removed duplication)
+- ✅ Improved version management and tagging process
 
 ### v0.2.1 - Enhanced Dual Transport Support
 - ✅ Added automatic `OPENAPI_MCP_HEADERS` construction from `NOTION_TOKEN`
