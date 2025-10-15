@@ -1,0 +1,24 @@
+services:
+  notion-mcp-supergateway:
+    build: .
+    image: stack-notion-mcp-supergateway
+    container_name: notion-mcp-supergateway
+    restart: unless-stopped
+    ports:
+      - "8001:8001"
+    environment:
+      - NOTION_TOKEN=${NOTION_TOKEN}
+      - NOTION_VERSION=${NOTION_VERSION}
+      - AUTH_TOKEN=${MCP_AUTH_TOKEN}
+      - OPENAPI_MCP_HEADERS={"Authorization":"Bearer ${NOTION_TOKEN}","Notion-Version":"${NOTION_VERSION}"}
+    networks:
+      - mcp-network
+      - n8n-network
+
+networks:
+  mcp-network:
+    name: mcp-network
+    driver: bridge
+  n8n-network:
+    name: n8n-network
+    external: true
